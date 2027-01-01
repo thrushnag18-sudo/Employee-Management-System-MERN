@@ -65,5 +65,9 @@ Frontend URL: http://localhost:5173
 ## Project Objective
 To gain practical experience in full-stack web development, CRUD operations, REST APIs, database management and frontend-backend integration.
 
+
+## Project Screenshot
+
+![Employee Management System](./Employee-Management-System.png)
 ## Developed By
 Thrushna Giragani
