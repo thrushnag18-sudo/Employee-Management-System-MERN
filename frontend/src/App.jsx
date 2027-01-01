@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
 import "./App.css";
 
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 function App() {
   const [employees, setEmployees] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -15,9 +18,20 @@ function App() {
   });
 
   const fetchEmployees = () => {
-    fetch("http://localhost:5000/api/employees")
-      .then((res) => res.json())
-      .then((data) => setEmployees(data))
+    fetch(`${API_BASE}/api/employees`)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Failed to load employees");
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!Array.isArray(data)) {
+          console.error("Unexpected response: expected array of employees");
+          return;
+        }
+        setEmployees(data);
+      })
       .catch((err) => console.log(err));
   };
 
@@ -34,15 +48,17 @@ function App() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setIsLoading(true);
 
     try {
+      const isUpdate = editingId !== null;
       const response = await fetch(
-  editingId
-    ? `http://localhost:5000/api/employees/${editingId}`
-    : "http://localhost:5000/api/employees",
-  {
-    method: editingId ? "PUT" : "POST",
-              headers: {
+        isUpdate
+          ? `${API_BASE}/api/employees/${editingId}`
+          : `${API_BASE}/api/employees`,
+        {
+          method: isUpdate ? "PUT" : "POST",
+          headers: {
             "Content-Type": "application/json"
           },
           body: JSON.stringify(form)
@@ -50,16 +66,17 @@ function App() {
       );
 
       if (!response.ok) {
-        throw new Error("Unable to add employee");
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || (isUpdate ? "Unable to update employee" : "Unable to add employee"));
       }
 
       alert(
-  editingId
-    ? "Employee updated successfully"
-    : "Employee added successfully"
-);
+        isUpdate
+          ? "Employee updated successfully"
+          : "Employee added successfully"
+      );
 
-setEditingId(null);
+      setEditingId(null);
 
       setForm({
         name: "",
@@ -73,41 +90,72 @@ setEditingId(null);
       fetchEmployees();
     } catch (error) {
       alert(error.message);
+    } finally {
+      setIsLoading(false);
     }
   };
+
   const editEmployee = (emp) => {
-  setEditingId(emp._id);
+    setEditingId(emp._id);
 
-  setForm({
-    name: emp.name,
-    email: emp.email,
-    department: emp.department,
-    designation: emp.designation,
-    salary: emp.salary,
-    phone: emp.phone
-  });
-};
+    setForm({
+      name: emp.name,
+      email: emp.email,
+      department: emp.department,
+      designation: emp.designation,
+      salary: emp.salary,
+      phone: emp.phone
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+
+    setForm({
+      name: "",
+      email: "",
+      department: "",
+      designation: "",
+      salary: "",
+      phone: ""
+    });
+  };
+
   const deleteEmployee = async (id) => {
-  if (!window.confirm("Delete this employee?")) {
-    return;
-  }
-
-  try {
-    const res = await fetch(
-      `http://localhost:5000/api/employees/${id}`,
-      { method: "DELETE" }
-    );
-
-    if (!res.ok) {
-      throw new Error("Unable to delete employee");
+    if (!window.confirm("Delete this employee?")) {
+      return;
     }
 
-    fetchEmployees();
-    alert("Employee deleted successfully");
-  } catch (error) {
-    alert(error.message);
-  }
-};
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/employees/${id}`,
+        { method: "DELETE" }
+      );
+
+      if (!res.ok) {
+        throw new Error("Unable to delete employee");
+      }
+
+      // Clear editing state if we deleted the row being edited
+      if (id === editingId) {
+        setEditingId(null);
+
+        setForm({
+          name: "",
+          email: "",
+          department: "",
+          designation: "",
+          salary: "",
+          phone: ""
+        });
+      }
+
+      fetchEmployees();
+      alert("Employee deleted successfully");
+    } catch (error) {
+      alert(error.message);
+    }
+  };
 
   return (
 
@@ -122,6 +170,7 @@ setEditingId(null);
           value={form.name}
           onChange={handleChange}
           required
+          minLength={2}
         />
 
         <input
@@ -152,7 +201,8 @@ setEditingId(null);
         <input
           name="salary"
           type="number"
-          min="0"
+          min="1"
+          max="1000000"
           placeholder="Salary"
           value={form.salary}
           onChange={handleChange}
@@ -162,19 +212,21 @@ setEditingId(null);
         <input
           name="phone"
           type="tel"
-pattern="[0-9]{10}"
-maxLength={10}
-title="Enter a valid 10-digit phone number"
+         pattern="\+?[1-9][0-9]{1,14}"
+          maxLength={20}
+          title="Enter a valid phone number (E.164 format, e.g. +15551234567)"
           placeholder="Phone Number"
           value={form.phone}
           onChange={handleChange}
           required
         />
 
-       <button type="submit">
-  
+       <button type="submit" disabled={isLoading}>
+          
           {editingId ? "Update Employee" : "Add Employee"}
         </button>
+        {editingId && <button type="button" onClick={cancelEdit} style={{ marginLeft: "10px" }}>Cancel</button>}
+
       </form>
 
       <h2>Employee List</h2>
@@ -203,12 +255,12 @@ title="Enter a valid 10-digit phone number"
               <td>{emp.phone}</td>
               <td>
                 <button onClick={() => editEmployee(emp)}>
-  Edit
-</button>
-  <button onClick={() => deleteEmployee(emp._id)}>
-    Delete
-  </button>
-</td>
+      Edit
+    </button>
+    <button onClick={() => deleteEmployee(emp._id)}>
+      Delete
+    </button>
+  </td>
             </tr>
           ))}
         </tbody>
